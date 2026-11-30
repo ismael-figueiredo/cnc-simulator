@@ -25,6 +25,8 @@ const api: CncApi = {
   setLanguage: (lang) => ipcRenderer.invoke(CHANNELS.setLanguage, lang),
   onLanguageChanged: (listener) => subscribe(CHANNELS.languageChanged, listener),
   onFileOpened: (listener) => subscribe(CHANNELS.fileOpened, listener),
+  onAgentRequest: (listener) => subscribe(CHANNELS.agentRequest, listener),
+  agentReply: (id, result, error) => ipcRenderer.invoke(CHANNELS.agentReply, id, result, error),
   platform: process.platform
 }
 

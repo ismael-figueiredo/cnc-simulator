@@ -18,6 +18,7 @@ import { simulationInput } from './simulationInput'
 import { readThumb, thumbKey } from './thumbnail'
 import { usePartThumbnails, type ThumbJob } from './useThumbnails'
 import type { DocInit } from './documentStart'
+import { createAgentRouter } from './agentRouter'
 import { Workspace, type DocState, type Layout, type WorkspaceHandle } from './Workspace'
 
 const LAYOUT_KEY = 'cncsim.layout'
@@ -205,6 +206,14 @@ export function App() {
   useEffect(() => platform.onFileOpened(onMenuOpen), [platform])
   const onMenuHome = useEffectEvent(() => newTab())
   useEffect(() => platform.onShowStart(onMenuHome), [platform])
+  // Agent bridge (desktop only): the main process asks the active tab to run an agent method and
+  // awaits the reply over window.api directly, since this has no browser-mode equivalent.
+  const getActiveHandle = useEffectEvent(() => handles.current.get(activeId))
+  useEffect(() => {
+    const api = window.api
+    if (!api) return
+    return createAgentRouter({ getActiveHandle, onRequest: api.onAgentRequest, reply: (id, result, error) => void api.agentReply(id, result, error) })
+  }, [])
   // Browser mode has no native menu: the same shortcuts from the keyboard
   useEffect(() => {
     if (platform.desktop) return

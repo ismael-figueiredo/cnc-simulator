@@ -48,6 +48,17 @@ export type MenuCommand =
   | 'view:side'
   | 'view:fit'
 
+/** The six read/edit operations an AI agent tool can perform on the active tab (Task 2's WorkspaceHandle). */
+export type AgentMethod = 'get_program' | 'get_diagnostics' | 'get_collisions' | 'explain_diagnostic' | 'apply_edit' | 'rerun_simulation'
+
+/** Pushed from the main process to ask the active tab to run an agent method; answered via `agentReply`. */
+export interface AgentRequestPayload {
+  /** Correlation id, matched back up by the main-process bridge (src/main/mcp/bridge.ts). */
+  id: string
+  method: AgentMethod
+  params?: unknown
+}
+
 export interface CncApi {
   /** Shows the system dialog and returns the chosen program, or null if cancelled. */
   openFile: () => Promise<OpenedFile | null>
@@ -80,6 +91,10 @@ export interface CncApi {
   onLanguageChanged: (listener: (lang: string) => void) => () => void
   /** Called when a program is opened from the native File menu. Returns an unsubscribe function. */
   onFileOpened: (listener: (file: OpenedFile) => void) => () => void
+  /** Called when the main process wants the active tab to run an agent method. Returns an unsubscribe function. */
+  onAgentRequest: (listener: (req: AgentRequestPayload) => void) => () => void
+  /** Sends an agent request's result back to the main process, correlated by its id. */
+  agentReply: (id: string, result: unknown, error?: string) => Promise<void>
   platform: string
 }
 
@@ -99,5 +114,7 @@ export const CHANNELS = {
   recentChanged: 'recent:changed',
   showStart: 'app:show-start',
   setLanguage: 'app:set-language',
-  languageChanged: 'app:language-changed'
+  languageChanged: 'app:language-changed',
+  agentRequest: 'agent:request',
+  agentReply: 'agent:reply'
 } as const
