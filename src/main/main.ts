@@ -29,9 +29,11 @@ const trusted = createTrustedPaths(hasRecent)
 const t = (key: MessageKey, params?: Params) => translate(language, key, params)
 
 // The bridge forwards MCP tool calls to the active tab and back; the renderer answers over
-// CHANNELS.agentReply, correlated by id (see src/main/mcp/bridge.ts).
+// CHANNELS.agentReply, correlated by id (see src/main/mcp/bridge.ts). An external MCP agent is
+// likely calling tools while the simulator window isn't OS-focused, so fall back like
+// openProgramFromMenu/setAgentConnected do rather than rejecting every call with "no active window".
 const agentBridge = createAgentBridge(
-  () => BrowserWindow.getFocusedWindow(),
+  () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null,
   (handler) =>
     ipcMain.handle(CHANNELS.agentReply, (_e, id: unknown, result: unknown, error: unknown) => {
       if (typeof id !== 'string') return
@@ -39,12 +41,20 @@ const agentBridge = createAgentBridge(
     })
 )
 
+/** Guards setAgentConnected against overlapping calls (e.g. a double click before start()/stop() resolves). */
+let agentPending = false
+
 /** Starts or stops the MCP server and tells every window about the new state. */
 async function setAgentConnected(win: BrowserWindow | undefined, connected: boolean): Promise<void> {
-  if (connected === agentConnected) return
-  if (connected) await startAgentServer({ call: agentBridge.call })
-  else await stopAgentServer()
-  agentConnected = connected
+  if (connected === agentConnected || agentPending) return
+  agentPending = true
+  try {
+    if (connected) await startAgentServer({ call: agentBridge.call })
+    else await stopAgentServer()
+    agentConnected = connected
+  } finally {
+    agentPending = false
+  }
   buildMenu()
   const target = win ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   target?.webContents.send(CHANNELS.agentServerState, agentConnected)
