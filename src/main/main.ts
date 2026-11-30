@@ -5,7 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type Men
 import { DEFAULT_LANGUAGE, LANGUAGES, isLanguage, translate, type Language, type MessageKey, type Params } from '../i18n'
 import { CHANNELS, type AgentSettingsView, type MenuCommand, type OpenedFile, type SaveProjectRequest } from '../preload/api'
 import appIcon from '../../build/icon.png?asset'
-import { parseOpenedFile, parseSaveAgentSettingsRequest, parseSaveProjectRequest } from './ipcInput'
+import { parseOpenedFile, parseSaveAgentSettingsRequest, parseSaveProjectRequest, parseSendAgentMessageRequest } from './ipcInput'
 import { deleteLibrary, listLibraries, saveLibrary } from './libraries'
 import { addRecent, hasRecent, listRecent, loadRecent, removeRecent } from './recent'
 import { ISSUES_URL, reportProblem } from './report'
@@ -14,6 +14,8 @@ import { checkForUpdates, setupUpdates } from './updater'
 import { createAgentBridge } from './mcp/bridge'
 import { start as startAgentServer, stop as stopAgentServer } from './mcp/server'
 import { defaultAgentSettings, encryptApiKey, type AgentSettings } from './agent/settings'
+import { createAgentChat, toChatReply } from './agent/index'
+import { isVisionModel } from './agent/localClient'
 
 const PROJECT_EXTENSION = 'cncsim'
 const PROGRAM_EXTENSIONS = ['nc', 'tap', 'ngc', 'cnc', 'min', 'txt', 'iso', 'mpf', 'eia', 'ptp']
@@ -72,8 +74,12 @@ const saveAgentSettingsFile = (settings: AgentSettings) => writeFile(agentSettin
 const toAgentSettingsView = (settings: AgentSettings): AgentSettingsView => ({
   provider: settings.provider,
   hasApiKey: settings.cloud.apiKeyEncrypted !== null,
-  local: settings.local
+  local: settings.local,
+  visionCapable: settings.provider === 'cloud' || isVisionModel(settings.local.model)
 })
+
+// The built-in chat panel: the same tools as the MCP server, over the same (only) agent bridge.
+const agentChat = createAgentChat({ call: agentBridge.call, loadSettings: loadAgentSettings, safeStorage })
 
 /** Starts or stops the MCP server and tells every window about the new state. */
 async function setAgentConnected(win: BrowserWindow | undefined, connected: boolean): Promise<void> {
@@ -177,7 +183,8 @@ function buildMenu(): void {
             checked: l.code === language,
             click: () => applyLanguage(l.code)
           }))
-        }
+        },
+        { label: t('menu.agentSettings'), click: (_item, win) => sendCommand(win, 'agentSettings') }
       ]
     },
     {
@@ -187,6 +194,7 @@ function buildMenu(): void {
         { label: t('menu.tour'), click: (_item, win) => sendCommand(win, 'tour') },
         { label: t('menu.shortcuts'), click: (_item, win) => sendCommand(win, 'shortcuts') },
         { type: 'separator' },
+        { label: t('menu.agentChat'), click: (_item, win) => sendCommand(win, 'agentChat') },
         {
           label: agentConnected ? t('menu.agentConnected') : t('menu.connectAgent'),
           click: (_item, win) => void setAgentConnected(win instanceof BrowserWindow ? win : undefined, !agentConnected)
@@ -443,6 +451,11 @@ ipcMain.handle(CHANNELS.saveAgentSettings, async (_e, value: unknown) => {
     local: req.local
   }
   await saveAgentSettingsFile(next)
+})
+ipcMain.handle(CHANNELS.sendAgentMessage, async (_e, value: unknown) => {
+  const req = parseSendAgentMessageRequest(value)
+  if (!req) throw new Error('invalid chat message')
+  return toChatReply(await agentChat.handleSendMessage(req.text, req.image))
 })
 
 void app.whenReady().then(async () => {

@@ -35,7 +35,10 @@ export function electronPlatform(api: CncApi): Platform {
     agent: {
       start: () => api.startAgentServer(),
       stop: () => api.stopAgentServer(),
-      onStateChanged: (listener) => api.onAgentServerStateChanged(listener)
+      onStateChanged: (listener) => api.onAgentServerStateChanged(listener),
+      getSettings: () => api.getAgentSettings(),
+      saveSettings: (settings) => api.saveAgentSettings(settings),
+      send: (request) => api.sendAgentMessage(request)
     }
   }
 }

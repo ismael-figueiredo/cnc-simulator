@@ -10,6 +10,7 @@ const LIBRARIES_KEY = 'cncsim.toolLibraries'
 const MAX_RECENT = 8
 /** Larger programs are listed without their text and must be picked again. */
 const MAX_RECENT_TEXT = 300_000
+const NO_AGENT = 'AI agent is not available in browser mode'
 
 interface RecentEntry extends RecentItem {
   text?: string
@@ -106,11 +107,14 @@ export function browserPlatform({ store, download, pickFile, now = Date.now }: B
     onMenuCommand: () => () => undefined,
     onFileOpened: () => () => undefined,
     onShowStart: () => () => undefined,
-    // No main process to host the MCP server in browser (server) mode.
+    // No main process to host the MCP server or the chat in browser (server) mode.
     agent: {
-      start: () => Promise.reject(new Error('AI agent is not available in browser mode')),
+      start: () => Promise.reject(new Error(NO_AGENT)),
       stop: () => Promise.resolve(),
-      onStateChanged: () => () => undefined
+      onStateChanged: () => () => undefined,
+      getSettings: () => Promise.reject(new Error(NO_AGENT)),
+      saveSettings: () => Promise.reject(new Error(NO_AGENT)),
+      send: () => Promise.reject(new Error(NO_AGENT))
     }
   }
 }

@@ -315,6 +315,8 @@ export const en = {
   'menu.help': 'Help',
   'menu.connectAgent': 'Connect AI Agent',
   'menu.agentConnected': 'Connected',
+  'menu.agentSettings': 'AI Agent…',
+  'menu.agentChat': 'AI Debug Chat',
   'menu.reportProblem': 'Report a problem…',
   'menu.knownIssues': 'Known problems',
   'menu.checkUpdates': 'Check for updates…',

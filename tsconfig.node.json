@@ -21,6 +21,7 @@
     "src/renderer/geometry/**/*",
     "src/renderer/collisions.ts",
     "src/renderer/agentBridge.ts",
+    "src/renderer/agentRouter.ts",
     "src/renderer/documentStart.ts",
     "src/renderer/messages.ts",
     "src/renderer/project.ts",

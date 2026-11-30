@@ -612,3 +612,17 @@ kbd { font: 12px var(--f-mono); padding: 1px 6px; border: 1px solid var(--line);
 .file-name { font-family: var(--f-brand); font-size: 17px; letter-spacing: .02em; }
 .check-row { flex-direction: row !important; align-items: flex-start; gap: 8px !important; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink) !important; font-size: 13px !important; cursor: pointer; }
 .check-row input { margin-top: 3px; }
+
+/* AI agent: settings dialog and the chat docked over the window's bottom right corner */
+.agent-settings { width: min(460px, 100%); }
+.agent-settings-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.agent-settings-body fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.agent-settings-body legend { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.modal .agent-settings-body label.radio { flex-direction: row; align-items: center; gap: 6px; color: inherit; font-size: 13px; }
+.agent-dock { position: fixed; right: 16px; bottom: 16px; z-index: 15; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 80px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.agent-dock-close { position: absolute; top: 6px; right: 6px; }
+.agent-chat { min-height: 0; flex: 1; border-bottom: 0; }
+.agent-messages { flex: 1; min-height: 80px; overflow: auto; }
+.agent-messages .msg { cursor: default; flex-wrap: wrap; }
+.agent-input { display: flex; gap: 6px; }
+.agent-input input[type='text'] { flex: 1; min-width: 0; }

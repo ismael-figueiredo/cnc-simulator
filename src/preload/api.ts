@@ -47,6 +47,8 @@ export type MenuCommand =
   | 'view:front'
   | 'view:side'
   | 'view:fit'
+  | 'agentSettings'
+  | 'agentChat'
 
 /** The six read/edit operations an AI agent tool can perform on the active tab (Task 2's WorkspaceHandle). */
 export type AgentMethod = 'get_program' | 'get_diagnostics' | 'get_collisions' | 'explain_diagnostic' | 'apply_edit' | 'rerun_simulation'
@@ -67,6 +69,8 @@ export interface AgentSettingsView {
   provider: 'cloud' | 'local'
   hasApiKey: boolean
   local: { baseUrl: string; model: string }
+  /** Whether the selected provider/model accepts an image (cloud: always; local: a vision model). */
+  visionCapable: boolean
 }
 
 /** Sent to save agent settings. `apiKey` is only present when the user is setting/replacing it. */
@@ -74,6 +78,18 @@ export interface SaveAgentSettingsRequest {
   provider: 'cloud' | 'local'
   apiKey?: string
   local: { baseUrl: string; model: string }
+}
+
+/** A chat message for the built-in agent; `image` is png/jpeg, base64 without the data: prefix. */
+export interface SendAgentMessageRequest {
+  text: string
+  image?: { dataBase64: string; mimeType: string }
+}
+
+/** The agent's answer to one chat message, with a short summary of each tool it called. */
+export interface AgentChatReply {
+  reply: string
+  toolCalls: Array<{ name: string; summary: string }>
 }
 
 export interface CncApi {
@@ -122,6 +138,8 @@ export interface CncApi {
   getAgentSettings: () => Promise<AgentSettingsView>
   /** Saves agent settings; omit `apiKey` to leave the stored key as-is. */
   saveAgentSettings: (settings: SaveAgentSettingsRequest) => Promise<void>
+  /** Runs one chat turn with the selected provider (no fallback to the other); rejects with its error. */
+  sendAgentMessage: (request: SendAgentMessageRequest) => Promise<AgentChatReply>
   platform: string
 }
 
@@ -148,5 +166,6 @@ export const CHANNELS = {
   agentServerStop: 'agent:server-stop',
   agentServerState: 'agent:server-state',
   getAgentSettings: 'agent:settings-get',
-  saveAgentSettings: 'agent:settings-save'
+  saveAgentSettings: 'agent:settings-save',
+  sendAgentMessage: 'agent:send-message'
 } as const

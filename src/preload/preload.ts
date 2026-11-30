@@ -32,6 +32,7 @@ const api: CncApi = {
   onAgentServerStateChanged: (listener) => subscribe(CHANNELS.agentServerState, listener),
   getAgentSettings: () => ipcRenderer.invoke(CHANNELS.getAgentSettings),
   saveAgentSettings: (settings) => ipcRenderer.invoke(CHANNELS.saveAgentSettings, settings),
+  sendAgentMessage: (request) => ipcRenderer.invoke(CHANNELS.sendAgentMessage, request),
   platform: process.platform
 }
 

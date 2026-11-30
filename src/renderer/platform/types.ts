@@ -1,4 +1,4 @@
-import type { MenuCommand, OpenedFile, RecentItem } from '../../preload/api'
+import type { AgentChatReply, AgentSettingsView, MenuCommand, OpenedFile, RecentItem, SaveAgentSettingsRequest, SendAgentMessageRequest } from '../../preload/api'
 
 export interface SaveProjectInput {
   /** Project fields except the program, which each platform stores its own way. */
@@ -47,10 +47,15 @@ export interface Platform {
   onMenuCommand: (listener: (command: MenuCommand) => void) => () => void
   onFileOpened: (listener: (file: OpenedFile) => void) => () => void
   onShowStart: (listener: () => void) => () => void
-  /** The MCP server (Help > Connect AI Agent). No-op in the browser, which has no main process to host it. */
+  /** The AI agent: the MCP server (Help > Connect AI Agent), its settings and the built-in chat.
+   *  Desktop only: the browser has no main process to host it, so these reject there. */
   agent: {
     start: () => Promise<void>
     stop: () => Promise<void>
     onStateChanged: (listener: (connected: boolean) => void) => () => void
+    getSettings: () => Promise<AgentSettingsView>
+    /** Omit `apiKey` to keep the stored key. */
+    saveSettings: (settings: SaveAgentSettingsRequest) => Promise<void>
+    send: (request: SendAgentMessageRequest) => Promise<AgentChatReply>
   }
 }

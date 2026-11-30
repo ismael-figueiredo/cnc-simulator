@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { isLathe, loadProject, machineKind, suggestSetup, workZero, type ConfigIssue, type LastChoice, type Machine, type ProgramKind, type Stock, type WorkOffsets } from '@core/index'
 import { LANGUAGES, isLanguage } from '@i18n/index'
-import type { MenuCommand, OpenedFile, RecentItem } from '../preload/api'
+import type { AgentSettingsView, MenuCommand, OpenedFile, RecentItem, SaveAgentSettingsRequest } from '../preload/api'
 import { EXAMPLES, EXERCISES, loadBundled } from './bundled'
+import { AgentChatDock } from './components/AgentChatDock'
+import { AgentSettingsDialog } from './components/AgentSettingsDialog'
 import { HelpMenu, ShortcutsDialog } from './components/HelpMenu'
 import { NewProgramDialog } from './components/NewProgramDialog'
 import { OpenProgramDialog } from './components/OpenProgramDialog'
@@ -59,6 +61,11 @@ export function App() {
   /** A program waiting for its machine and control (Open program dialog). */
   const [pending, setPending] = useState<OpenedFile | null>(null)
   const [creating, setCreating] = useState(false)
+  // AI agent (desktop only): its settings as the main process reports them (never the key), the
+  // Settings > AI Agent dialog, and the chat panel (Help > AI Debug Chat)
+  const [agentSettings, setAgentSettings] = useState<AgentSettingsView | null>(null)
+  const [editingAgent, setEditingAgent] = useState(false)
+  const [agentChat, setAgentChat] = useState(false)
 
   const changeLayout = (next: Layout) => {
     setLayout(next)
@@ -199,6 +206,8 @@ export function App() {
     else if (command === 'learn') changeLearn(!learn)
     else if (command === 'tour') setTour(0)
     else if (command === 'shortcuts') setShortcuts(true)
+    else if (command === 'agentSettings') setEditingAgent(true)
+    else if (command === 'agentChat') setAgentChat(!agentChat)
     else handles.current.get(activeId)?.command(command)
   })
   useEffect(() => platform.onMenuCommand(onCommand), [platform])
@@ -214,6 +223,18 @@ export function App() {
     if (!api) return
     return createAgentRouter({ getActiveHandle, onRequest: api.onAgentRequest, reply: (id, result, error) => void api.agentReply(id, result, error) })
   }, [])
+  useEffect(() => {
+    if (platform.desktop) void platform.agent.getSettings().then(setAgentSettings)
+  }, [platform])
+  async function saveAgentSettings(request: SaveAgentSettingsRequest) {
+    try {
+      await platform.agent.saveSettings(request)
+      setAgentSettings(await platform.agent.getSettings())
+      setEditingAgent(false)
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e))
+    }
+  }
   // Browser mode has no native menu: the same shortcuts from the keyboard
   useEffect(() => {
     if (platform.desktop) return
@@ -367,6 +388,8 @@ export function App() {
           onCancel={() => setPending(null)}
         />
       )}
+      {isDoc && agentChat && agentSettings && <AgentChatDock visionCapable={agentSettings.visionCapable} onClose={() => setAgentChat(false)} />}
+      {editingAgent && agentSettings && <AgentSettingsDialog settings={agentSettings} onSave={(r) => void saveAgentSettings(r)} onClose={() => setEditingAgent(false)} />}
       {creating && <NewProgramDialog machines={cfg.machines} controls={cfg.controls} initial={lastFor()} onCreate={createProgram} onClose={() => setCreating(false)} />}
     </div>
   )

@@ -316,6 +316,8 @@ export const ptBR: Record<MessageKey, string> = {
   'menu.help': 'Ajuda',
   'menu.connectAgent': 'Conectar agente de IA',
   'menu.agentConnected': 'Conectado',
+  'menu.agentSettings': 'Agente de IA…',
+  'menu.agentChat': 'Chat de depuração com IA',
   'menu.reportProblem': 'Relatar um problema…',
   'menu.knownIssues': 'Problemas conhecidos',
   'menu.checkUpdates': 'Procurar atualizações…',
