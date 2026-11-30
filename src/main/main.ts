@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions } from 'electron'
 import { DEFAULT_LANGUAGE, LANGUAGES, isLanguage, translate, type Language, type MessageKey, type Params } from '../i18n'
-import { CHANNELS, type MenuCommand, type OpenedFile, type SaveProjectRequest } from '../preload/api'
+import { CHANNELS, type AgentSettingsView, type MenuCommand, type OpenedFile, type SaveProjectRequest } from '../preload/api'
 import appIcon from '../../build/icon.png?asset'
-import { parseOpenedFile, parseSaveProjectRequest } from './ipcInput'
+import { parseOpenedFile, parseSaveAgentSettingsRequest, parseSaveProjectRequest } from './ipcInput'
 import { deleteLibrary, listLibraries, saveLibrary } from './libraries'
 import { addRecent, hasRecent, listRecent, loadRecent, removeRecent } from './recent'
 import { ISSUES_URL, reportProblem } from './report'
@@ -13,6 +13,7 @@ import { createTrustedPaths } from './trustedPaths'
 import { checkForUpdates, setupUpdates } from './updater'
 import { createAgentBridge } from './mcp/bridge'
 import { start as startAgentServer, stop as stopAgentServer } from './mcp/server'
+import { defaultAgentSettings, encryptApiKey, type AgentSettings } from './agent/settings'
 
 const PROJECT_EXTENSION = 'cncsim'
 const PROGRAM_EXTENSIONS = ['nc', 'tap', 'ngc', 'cnc', 'min', 'txt', 'iso', 'mpf', 'eia', 'ptp']
@@ -43,6 +44,36 @@ const agentBridge = createAgentBridge(
 
 /** Guards setAgentConnected against overlapping calls (e.g. a double click before start()/stop() resolves). */
 let agentPending = false
+
+// Agent settings (provider choice, API key, local endpoint), kept in the user data folder (survives
+// updates). The API key is encrypted at rest via safeStorage and never leaves the main process: the
+// renderer only ever sees whether one is set (AgentSettingsView), never the ciphertext or plaintext.
+const agentSettingsPath = () => join(app.getPath('userData'), 'agent-settings.json')
+
+async function loadAgentSettings(): Promise<AgentSettings> {
+  const defaults = defaultAgentSettings()
+  try {
+    const data = JSON.parse(await readFile(agentSettingsPath(), 'utf8')) as Partial<AgentSettings>
+    return {
+      provider: data.provider === 'cloud' ? 'cloud' : 'local',
+      cloud: { apiKeyEncrypted: typeof data.cloud?.apiKeyEncrypted === 'string' ? data.cloud.apiKeyEncrypted : null },
+      local: {
+        baseUrl: typeof data.local?.baseUrl === 'string' ? data.local.baseUrl : defaults.local.baseUrl,
+        model: typeof data.local?.model === 'string' ? data.local.model : defaults.local.model
+      }
+    }
+  } catch {
+    return defaults // first run or unreadable file
+  }
+}
+
+const saveAgentSettingsFile = (settings: AgentSettings) => writeFile(agentSettingsPath(), JSON.stringify(settings, null, 2))
+
+const toAgentSettingsView = (settings: AgentSettings): AgentSettingsView => ({
+  provider: settings.provider,
+  hasApiKey: settings.cloud.apiKeyEncrypted !== null,
+  local: settings.local
+})
 
 /** Starts or stops the MCP server and tells every window about the new state. */
 async function setAgentConnected(win: BrowserWindow | undefined, connected: boolean): Promise<void> {
@@ -401,6 +432,18 @@ ipcMain.handle(CHANNELS.removeRecent, (_e, path: unknown) => {
 })
 ipcMain.handle(CHANNELS.agentServerStart, (e) => setAgentConnected(BrowserWindow.fromWebContents(e.sender) ?? undefined, true))
 ipcMain.handle(CHANNELS.agentServerStop, (e) => setAgentConnected(BrowserWindow.fromWebContents(e.sender) ?? undefined, false))
+ipcMain.handle(CHANNELS.getAgentSettings, async () => toAgentSettingsView(await loadAgentSettings()))
+ipcMain.handle(CHANNELS.saveAgentSettings, async (_e, value: unknown) => {
+  const req = parseSaveAgentSettingsRequest(value)
+  if (!req) return
+  const current = await loadAgentSettings()
+  const next: AgentSettings = {
+    provider: req.provider,
+    cloud: { apiKeyEncrypted: req.apiKey !== undefined ? encryptApiKey(safeStorage, req.apiKey) : current.cloud.apiKeyEncrypted },
+    local: req.local
+  }
+  await saveAgentSettingsFile(next)
+})
 
 void app.whenReady().then(async () => {
   await loadRecent()

@@ -59,6 +59,23 @@ export interface AgentRequestPayload {
   params?: unknown
 }
 
+/**
+ * Renderer-facing view of the agent settings (src/main/agent/settings.ts's AgentSettings, main-process
+ * only). Never carries the API key, encrypted or not — only whether one is currently set.
+ */
+export interface AgentSettingsView {
+  provider: 'cloud' | 'local'
+  hasApiKey: boolean
+  local: { baseUrl: string; model: string }
+}
+
+/** Sent to save agent settings. `apiKey` is only present when the user is setting/replacing it. */
+export interface SaveAgentSettingsRequest {
+  provider: 'cloud' | 'local'
+  apiKey?: string
+  local: { baseUrl: string; model: string }
+}
+
 export interface CncApi {
   /** Shows the system dialog and returns the chosen program, or null if cancelled. */
   openFile: () => Promise<OpenedFile | null>
@@ -101,6 +118,10 @@ export interface CncApi {
   stopAgentServer: () => Promise<void>
   /** Called when the MCP server connects or disconnects. Returns an unsubscribe function. */
   onAgentServerStateChanged: (listener: (connected: boolean) => void) => () => void
+  /** Reads the persisted agent settings (never includes the API key, encrypted or not). */
+  getAgentSettings: () => Promise<AgentSettingsView>
+  /** Saves agent settings; omit `apiKey` to leave the stored key as-is. */
+  saveAgentSettings: (settings: SaveAgentSettingsRequest) => Promise<void>
   platform: string
 }
 
@@ -125,5 +146,7 @@ export const CHANNELS = {
   agentReply: 'agent:reply',
   agentServerStart: 'agent:server-start',
   agentServerStop: 'agent:server-stop',
-  agentServerState: 'agent:server-state'
+  agentServerState: 'agent:server-state',
+  getAgentSettings: 'agent:settings-get',
+  saveAgentSettings: 'agent:settings-save'
 } as const
