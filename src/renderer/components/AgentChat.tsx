@@ -39,6 +39,9 @@ export function AgentChat({ messages, busy, error, visionCapable, onSend }: Agen
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    // The `accept` attribute is advisory only (an "All Files" picker bypasses it): enforce the
+    // v1 image/png|jpeg constraint here too, rather than trusting the browser to have filtered it.
+    if (!/^image\/(png|jpeg)$/.test(file.type)) return
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') setImage({ dataUrl: reader.result, mimeType: file.type })

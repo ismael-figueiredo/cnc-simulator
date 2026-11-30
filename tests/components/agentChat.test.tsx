@@ -25,4 +25,15 @@ describe('AgentChat', () => {
     renderApp(<AgentChat messages={[]} busy={false} error="agent unreachable" visionCapable onSend={() => undefined} />)
     expect(screen.getByText('agent unreachable')).toBeTruthy()
   })
+
+  it('ignores a picked file whose type is not image/png or image/jpeg', () => {
+    const onSend = vi.fn()
+    const { container } = renderApp(<AgentChat messages={[]} busy={false} error={null} visionCapable onSend={onSend} />)
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['not an image'], 'notes.txt', { type: 'text/plain' })
+    fireEvent.change(fileInput, { target: { files: [file] } })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hi' } })
+    fireEvent.click(screen.getByRole('button', { name: /send/i }))
+    expect(onSend).toHaveBeenCalledWith('hi', undefined)
+  })
 })
