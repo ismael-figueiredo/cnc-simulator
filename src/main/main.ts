@@ -11,6 +11,8 @@ import { addRecent, hasRecent, listRecent, loadRecent, removeRecent } from './re
 import { ISSUES_URL, reportProblem } from './report'
 import { createTrustedPaths } from './trustedPaths'
 import { checkForUpdates, setupUpdates } from './updater'
+import { createAgentBridge } from './mcp/bridge'
+import { start as startAgentServer, stop as stopAgentServer } from './mcp/server'
 
 const PROJECT_EXTENSION = 'cncsim'
 const PROGRAM_EXTENSIONS = ['nc', 'tap', 'ngc', 'cnc', 'min', 'txt', 'iso', 'mpf', 'eia', 'ptp']
@@ -20,9 +22,33 @@ const isMac = process.platform === 'darwin'
 let language: Language = DEFAULT_LANGUAGE
 /** The window reports unsaved program changes, so closing it can ask first. */
 let dirty = false
+/** Whether the MCP server (Help > Connect AI Agent) is currently running. */
+let agentConnected = false
 const trusted = createTrustedPaths(hasRecent)
 
 const t = (key: MessageKey, params?: Params) => translate(language, key, params)
+
+// The bridge forwards MCP tool calls to the active tab and back; the renderer answers over
+// CHANNELS.agentReply, correlated by id (see src/main/mcp/bridge.ts).
+const agentBridge = createAgentBridge(
+  () => BrowserWindow.getFocusedWindow(),
+  (handler) =>
+    ipcMain.handle(CHANNELS.agentReply, (_e, id: unknown, result: unknown, error: unknown) => {
+      if (typeof id !== 'string') return
+      handler(id, result, typeof error === 'string' ? error : undefined)
+    })
+)
+
+/** Starts or stops the MCP server and tells every window about the new state. */
+async function setAgentConnected(win: BrowserWindow | undefined, connected: boolean): Promise<void> {
+  if (connected === agentConnected) return
+  if (connected) await startAgentServer({ call: agentBridge.call })
+  else await stopAgentServer()
+  agentConnected = connected
+  buildMenu()
+  const target = win ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  target?.webContents.send(CHANNELS.agentServerState, agentConnected)
+}
 
 // Built-in role menus (fileMenu, viewMenu…) always show Electron's English labels,
 // so every item is listed here with a role for the behavior and a translated label.
@@ -119,6 +145,11 @@ function buildMenu(): void {
       submenu: [
         { label: t('menu.tour'), click: (_item, win) => sendCommand(win, 'tour') },
         { label: t('menu.shortcuts'), click: (_item, win) => sendCommand(win, 'shortcuts') },
+        { type: 'separator' },
+        {
+          label: agentConnected ? t('menu.agentConnected') : t('menu.connectAgent'),
+          click: (_item, win) => void setAgentConnected(win instanceof BrowserWindow ? win : undefined, !agentConnected)
+        },
         { type: 'separator' },
         {
           label: t('menu.reportProblem'),
@@ -358,6 +389,8 @@ ipcMain.handle(CHANNELS.removeRecent, (_e, path: unknown) => {
   recentChanged()
   return listRecent()
 })
+ipcMain.handle(CHANNELS.agentServerStart, (e) => setAgentConnected(BrowserWindow.fromWebContents(e.sender) ?? undefined, true))
+ipcMain.handle(CHANNELS.agentServerStop, (e) => setAgentConnected(BrowserWindow.fromWebContents(e.sender) ?? undefined, false))
 
 void app.whenReady().then(async () => {
   await loadRecent()

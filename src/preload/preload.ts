@@ -27,6 +27,9 @@ const api: CncApi = {
   onFileOpened: (listener) => subscribe(CHANNELS.fileOpened, listener),
   onAgentRequest: (listener) => subscribe(CHANNELS.agentRequest, listener),
   agentReply: (id, result, error) => ipcRenderer.invoke(CHANNELS.agentReply, id, result, error),
+  startAgentServer: () => ipcRenderer.invoke(CHANNELS.agentServerStart),
+  stopAgentServer: () => ipcRenderer.invoke(CHANNELS.agentServerStop),
+  onAgentServerStateChanged: (listener) => subscribe(CHANNELS.agentServerState, listener),
   platform: process.platform
 }
 

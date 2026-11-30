@@ -314,6 +314,8 @@ export const ptBR: Record<MessageKey, string> = {
   'dialog.filterCnc': 'Programas CNC',
   'dialog.filterAll': 'Todos os arquivos',
   'menu.help': 'Ajuda',
+  'menu.connectAgent': 'Conectar agente de IA',
+  'menu.agentConnected': 'Conectado',
   'menu.reportProblem': 'Relatar um problema…',
   'menu.knownIssues': 'Problemas conhecidos',
   'menu.checkUpdates': 'Procurar atualizações…',

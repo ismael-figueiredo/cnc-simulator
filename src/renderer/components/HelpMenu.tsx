@@ -13,7 +13,9 @@ interface Props {
 /** A small "?" in the corner: tour, learning mode and keyboard shortcuts. */
 export function HelpMenu({ learn, onLearn, onTour, onShortcuts }: Props) {
   const { t } = useI18n()
+  const platform = usePlatform()
   const [open, setOpen] = useState(false)
+  const [agentConnected, setAgentConnected] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   // A click anywhere else closes it
   useEffect(() => {
@@ -24,6 +26,11 @@ export function HelpMenu({ learn, onLearn, onTour, onShortcuts }: Props) {
     window.addEventListener('pointerdown', close)
     return () => window.removeEventListener('pointerdown', close)
   }, [open])
+  // Desktop only: the browser has no main process to host the MCP server (see Platform.agent).
+  useEffect(() => {
+    if (!platform.desktop) return
+    return platform.agent.onStateChanged(setAgentConnected)
+  }, [platform])
   const pick = (action: () => void) => () => {
     setOpen(false)
     action()
@@ -41,6 +48,11 @@ export function HelpMenu({ learn, onLearn, onTour, onShortcuts }: Props) {
             {t('help.learn')}
           </button>
           <button role="menuitem" onClick={pick(onShortcuts)}>{t('help.shortcuts')}</button>
+          {platform.desktop && (
+            <button role="menuitem" onClick={pick(() => void (agentConnected ? platform.agent.stop() : platform.agent.start()))}>
+              {agentConnected ? t('menu.agentConnected') : t('menu.connectAgent')}
+            </button>
+          )}
         </div>
       )}
     </div>

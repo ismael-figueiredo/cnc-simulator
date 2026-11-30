@@ -47,4 +47,10 @@ export interface Platform {
   onMenuCommand: (listener: (command: MenuCommand) => void) => () => void
   onFileOpened: (listener: (file: OpenedFile) => void) => () => void
   onShowStart: (listener: () => void) => () => void
+  /** The MCP server (Help > Connect AI Agent). No-op in the browser, which has no main process to host it. */
+  agent: {
+    start: () => Promise<void>
+    stop: () => Promise<void>
+    onStateChanged: (listener: (connected: boolean) => void) => () => void
+  }
 }

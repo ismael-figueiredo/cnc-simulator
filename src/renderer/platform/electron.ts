@@ -31,6 +31,11 @@ export function electronPlatform(api: CncApi): Platform {
     onLanguageChanged: (listener) => api.onLanguageChanged(listener),
     onMenuCommand: (listener) => api.onMenuCommand(listener),
     onFileOpened: (listener) => api.onFileOpened(listener),
-    onShowStart: (listener) => api.onShowStart(listener)
+    onShowStart: (listener) => api.onShowStart(listener),
+    agent: {
+      start: () => api.startAgentServer(),
+      stop: () => api.stopAgentServer(),
+      onStateChanged: (listener) => api.onAgentServerStateChanged(listener)
+    }
   }
 }

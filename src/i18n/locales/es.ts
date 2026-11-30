@@ -314,6 +314,8 @@ export const es: Record<MessageKey, string> = {
   'dialog.filterCnc': 'Programas CNC',
   'dialog.filterAll': 'Todos los archivos',
   'menu.help': 'Ayuda',
+  'menu.connectAgent': 'Conectar agente de IA',
+  'menu.agentConnected': 'Conectado',
   'menu.reportProblem': 'Informar un problema…',
   'menu.knownIssues': 'Problemas conocidos',
   'menu.checkUpdates': 'Buscar actualizaciones…',

@@ -105,6 +105,12 @@ export function browserPlatform({ store, download, pickFile, now = Date.now }: B
     onLanguageChanged: () => () => undefined,
     onMenuCommand: () => () => undefined,
     onFileOpened: () => () => undefined,
-    onShowStart: () => () => undefined
+    onShowStart: () => () => undefined,
+    // No main process to host the MCP server in browser (server) mode.
+    agent: {
+      start: () => Promise.reject(new Error('AI agent is not available in browser mode')),
+      stop: () => Promise.resolve(),
+      onStateChanged: () => () => undefined
+    }
   }
 }

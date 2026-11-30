@@ -95,6 +95,12 @@ export interface CncApi {
   onAgentRequest: (listener: (req: AgentRequestPayload) => void) => () => void
   /** Sends an agent request's result back to the main process, correlated by its id. */
   agentReply: (id: string, result: unknown, error?: string) => Promise<void>
+  /** Starts the MCP server (Help > Connect AI Agent). */
+  startAgentServer: () => Promise<void>
+  /** Stops the MCP server. */
+  stopAgentServer: () => Promise<void>
+  /** Called when the MCP server connects or disconnects. Returns an unsubscribe function. */
+  onAgentServerStateChanged: (listener: (connected: boolean) => void) => () => void
   platform: string
 }
 
@@ -116,5 +122,8 @@ export const CHANNELS = {
   setLanguage: 'app:set-language',
   languageChanged: 'app:language-changed',
   agentRequest: 'agent:request',
-  agentReply: 'agent:reply'
+  agentReply: 'agent:reply',
+  agentServerStart: 'agent:server-start',
+  agentServerStop: 'agent:server-stop',
+  agentServerState: 'agent:server-state'
 } as const

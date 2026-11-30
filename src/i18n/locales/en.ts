@@ -313,6 +313,8 @@ export const en = {
   'dialog.filterCnc': 'CNC programs',
   'dialog.filterAll': 'All files',
   'menu.help': 'Help',
+  'menu.connectAgent': 'Connect AI Agent',
+  'menu.agentConnected': 'Connected',
   'menu.reportProblem': 'Report a problem…',
   'menu.knownIssues': 'Known problems',
   'menu.checkUpdates': 'Check for updates…',
