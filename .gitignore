@@ -14,3 +14,4 @@ Pós processadores/
 /*.cncsim
 *.patch
 coverage/
+.worktrees/
