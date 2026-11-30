@@ -19,6 +19,7 @@ import {
   workZero,
   type Control,
   type Diagnostic,
+  type DiagnosticCode,
   type Exercise,
   type Move,
   type Machine,
@@ -36,6 +37,14 @@ import type { MenuCommand } from '../preload/api'
 import { EXERCISES, isExample, type BundledConfigs, type Program } from './bundled'
 import { CodeView } from './components/CodeView'
 import { ProgramEditor, type EditorHandle } from './components/ProgramEditor'
+import {
+  diagnosticPayloads,
+  explainDiagnosticPayload,
+  type AgentCollisionPayload,
+  type AgentDiagnosticPayload,
+  type AgentProgramSnapshot,
+  type AgentRerunResult
+} from './agentBridge'
 import { CncModal } from './components/CncModal'
 import { Player, type PanelState, type Strip } from './components/Player'
 import { toolColor } from './toolColors'
@@ -54,6 +63,7 @@ import { ViewToolbar } from './components/ViewToolbar'
 import { FeatureTree } from './components/FeatureTree'
 import { AlarmLine } from './components/AlarmLine'
 import { useI18n } from './i18n'
+import type { MessageKey } from '@i18n/index'
 import { useCodePanel } from './useCodePanel'
 import { useDisplayOptions } from './useDisplayOptions'
 import { usePlayback } from './usePlayback'
@@ -62,7 +72,7 @@ import { Messages } from './components/Messages'
 import { ControlBlock, MachineBlock, ProjectBlock, StockBlock, stockSummary, ToolOffsetsBlock, ToolsBlock, WorkOffsetsBlock } from './components/SetupBlocks'
 import { documentStart, templateTexts, type DocInit } from './documentStart'
 import { lineMarks, sortDiagnostics } from './messages'
-import { simulationInput } from './simulationInput'
+import { alarmsOf, simulationInput } from './simulationInput'
 import { ExerciseCard, type ExerciseCheck } from './components/ExerciseCard'
 import { explainLine, helpForWord } from './help'
 import { useLibraries } from './libraries'
@@ -106,6 +116,18 @@ export interface WorkspaceHandle {
   command: (command: MenuCommand) => void
   /** Asks before throwing away unsaved edits; true when the tab may close. */
   canClose: () => boolean
+  /** The live-edited program text and which machine/control it runs on. */
+  agentGetProgram: () => AgentProgramSnapshot
+  /** The current simulation's diagnostics, translated and with their alarm messages. */
+  agentGetDiagnostics: () => AgentDiagnosticPayload[]
+  /** The current simulation's holder/fixture collisions. */
+  agentGetCollisions: () => AgentCollisionPayload
+  /** The diagnostic matching this code/line, or null when none does. */
+  agentExplainDiagnostic: (input: { code: DiagnosticCode; line: number }) => AgentDiagnosticPayload | null
+  /** Replaces the whole program text in one undoable edit. */
+  agentApplyEdit: (text: string) => void
+  /** Re-runs the simulator on the live program, the same way the Run action does. */
+  agentRerun: () => Promise<AgentRerunResult>
 }
 
 interface Props {
@@ -125,6 +147,8 @@ interface Props {
 /** One open document: its program, machine, setup and simulation, shown in the machine or 3D model layout. */
 export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, onState, ref }: Props) {
   const { t, l } = useI18n()
+  // diagnosticPayloads takes a plain string key (agentBridge is i18n-agnostic); t only accepts the known message keys
+  const translate = (key: string, params?: Record<string, string | number>) => t(key as MessageKey, params)
   const platform = usePlatform()
   // Everything the document starts with comes from what was opened
   const [start] = useState(() => documentStart(init, cfg, EXERCISES, templateTexts(t)))
@@ -352,7 +376,21 @@ export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, o
       else if (command === 'saveProject') void saveProject(false)
       else if (command.startsWith('view:')) setView((v) => ({ kind: command.slice(5) as ViewKind, n: v.n + 1 }))
     },
-    canClose: canDiscard
+    canClose: canDiscard,
+    agentGetProgram: () => ({ text: currentProgram().text, machineId: machine?.id ?? machineId, controlId: control?.id ?? controlId }),
+    agentGetDiagnostics: () => diagnosticPayloads(diagnostics, translate, control ? alarmsOf(control, cfg.alarmCatalogs) : null),
+    agentGetCollisions: () => allCollisions,
+    agentExplainDiagnostic: ({ code, line }) => explainDiagnosticPayload(diagnosticPayloads(diagnostics, translate, control ? alarmsOf(control, cfg.alarmCatalogs) : null), code, line),
+    agentApplyEdit: (text: string) => editor.current?.replaceAll(text),
+    agentRerun: async () => {
+      if (!machine || !control) return { diagnostics: [], collisions: { holder: [], fixture: [] } }
+      const input = simulationInput(currentProgram().text, machine, control, cfg.alarmCatalogs, setup, panel.blockSkip)
+      const result = await simulator.run(input)
+      return {
+        diagnostics: diagnosticPayloads(result.diagnostics, translate, alarmsOf(control, cfg.alarmCatalogs)),
+        collisions: collisionsOf(result.moves, setup, stockZero, lathe, machine)
+      }
+    }
   }))
   // The tab strip shows the name, the unsaved mark and whether this is a project
   useEffect(() => onState({ title: program.name, dirty, kind: projectPath ? 'project' : 'program' }), [program.name, dirty, projectPath, onState])
