@@ -16,6 +16,8 @@ export interface EditorHandle {
   deleteLine: () => void
   /** Text of the line up to the cursor (to know whether a new word needs a space). */
   textBeforeCursor: () => string
+  /** Replaces the whole program in one undoable edit (Undo restores the previous text). */
+  replaceAll: (text: string) => void
 }
 
 /** Whether position `pos` of the document is inside a comment, on its own line. */
@@ -132,6 +134,11 @@ export function ProgramEditor({ text, fontSize, onEdit, ref, help }: Props) {
         const line = v.state.doc.lineAt(v.state.selection.main.head)
         v.dispatch({ changes: { from: line.from, to: Math.min(v.state.doc.length, line.to + 1) } })
         v.focus()
+      },
+      replaceAll: (s: string) => {
+        const v = view.current
+        if (!v) return
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s } })
       }
     }),
     [text]
