@@ -170,6 +170,11 @@ export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, o
   // One worker for the tab's lifetime: closing the tab stops it
   const [simulator] = useState(createSimulator)
   useEffect(() => simulator.dispose, [simulator])
+  // Its own worker, so a human edit's debounced run (or a cancel() from switching mode/tab) can never
+  // abandon an agentRerun() awaiting the shared `simulator`'s single-flight `latest` id (and the other
+  // way round): agentRerun always gets an answer, the same way exerciseSims keeps its checks independent.
+  const [agentSimulator] = useState(createSimulator)
+  useEffect(() => agentSimulator.dispose, [agentSimulator])
   const [busy, setBusy] = useState(false)
   // Operator panel: single block, M01, block delete and overrides, as on the machine
   const [panel, setPanel] = useState<PanelState>({ singleBlock: false, optionalStop: false, blockSkip: false, feed: 100, rapid: 100, spindle: 100 })
@@ -385,7 +390,7 @@ export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, o
     agentRerun: async () => {
       if (!machine || !control) return { diagnostics: [], collisions: { holder: [], fixture: [] } }
       const input = simulationInput(currentProgram().text, machine, control, cfg.alarmCatalogs, setup, panel.blockSkip)
-      const result = await simulator.run(input)
+      const result = await agentSimulator.run(input)
       return {
         diagnostics: diagnosticPayloads(result.diagnostics, translate, alarmsOf(control, cfg.alarmCatalogs)),
         collisions: collisionsOf(result.moves, setup, stockZero, lathe, machine)
