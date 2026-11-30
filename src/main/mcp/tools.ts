@@ -32,8 +32,11 @@ export async function explainDiagnostic(deps: ToolDeps, input: { code: string; l
   return deps.call('explain_diagnostic', parsed)
 }
 
-export async function applyEdit(deps: ToolDeps, input: { text: string }): Promise<void> {
-  return deps.call('apply_edit', input)
+const applyEditInput = z.object({ text: z.string() })
+
+/** Validates here (not only in the MCP SDK schema) so every caller, including the chat loop, is checked. */
+export async function applyEdit(deps: ToolDeps, input: unknown): Promise<void> {
+  return deps.call('apply_edit', applyEditInput.parse(input))
 }
 
 export async function rerunSimulation(deps: ToolDeps): Promise<AgentRerunResult> {

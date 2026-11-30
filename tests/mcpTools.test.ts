@@ -22,6 +22,13 @@ describe('mcp tools', () => {
     expect(call).not.toHaveBeenCalled()
   })
 
+  it('applyEdit rejects input without a string text, without calling the bridge', async () => {
+    const call = vi.fn()
+    await expect(applyEdit({ call }, {})).rejects.toThrow()
+    await expect(applyEdit({ call }, { text: 5 })).rejects.toThrow()
+    expect(call).not.toHaveBeenCalled()
+  })
+
   it('applyEdit accepts an empty string and still forwards it', async () => {
     const call = vi.fn().mockResolvedValue(undefined)
     await applyEdit({ call }, { text: '' })

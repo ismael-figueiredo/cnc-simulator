@@ -18,4 +18,13 @@ describe('createAgentRouter', () => {
     listener({ id: '2', method: 'get_program' })
     expect(reply).toHaveBeenCalledWith('2', undefined, 'no active document')
   })
+
+  it('unwraps apply_edit\'s { text } payload into the program text for the handle', () => {
+    const agentApplyEdit = vi.fn()
+    const handle = { agentApplyEdit } as unknown as AgentCapableHandle
+    let listener: (req: AgentRequest) => void = () => undefined
+    createAgentRouter({ getActiveHandle: () => handle, onRequest: (l) => { listener = l; return () => undefined }, reply: vi.fn() })
+    listener({ id: '3', method: 'apply_edit', params: { text: 'G0 X1' } })
+    expect(agentApplyEdit).toHaveBeenCalledWith('G0 X1')
+  })
 })

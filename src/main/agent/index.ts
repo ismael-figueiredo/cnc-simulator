@@ -25,7 +25,7 @@ const TOOL_HANDLERS: Record<AgentMethod, (deps: ToolDeps, input: unknown) => Pro
   get_diagnostics: (deps) => getDiagnostics(deps),
   get_collisions: (deps) => getCollisions(deps),
   explain_diagnostic: (deps, input) => explainDiagnostic(deps, input as { code: string; line: number }),
-  apply_edit: (deps, input) => applyEdit(deps, input as { text: string }),
+  apply_edit: (deps, input) => applyEdit(deps, input),
   rerun_simulation: (deps) => rerunSimulation(deps)
 }
 

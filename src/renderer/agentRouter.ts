@@ -35,7 +35,7 @@ const DISPATCH: Record<AgentMethod, (handle: AgentCapableHandle, params: unknown
   get_diagnostics: (handle) => handle.agentGetDiagnostics(),
   get_collisions: (handle) => handle.agentGetCollisions(),
   explain_diagnostic: (handle, params) => handle.agentExplainDiagnostic(params as { code: DiagnosticCode; line: number }),
-  apply_edit: (handle, params) => handle.agentApplyEdit(params as string),
+  apply_edit: (handle, params) => handle.agentApplyEdit((params as { text: string }).text),
   rerun_simulation: (handle) => handle.agentRerun()
 }
 

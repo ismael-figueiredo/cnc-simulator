@@ -64,3 +64,16 @@ describe('createAgentChat', () => {
     expect(toChatReply(r)).toEqual({ reply: 'line 3 overtravels', toolCalls: [{ name: 'get_diagnostics', summary: '' }, { name: 'rm_rf', summary: '' }] })
   })
 })
+
+describe('createAgentChat apply_edit', () => {
+  it('feeds a malformed apply_edit back to the model without reaching the bridge', async () => {
+    const call = vi.fn()
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ content: [{ type: 'tool_use', id: 't1', name: 'apply_edit', input: { text: 5 } }], stop_reason: 'tool_use' }))
+      .mockResolvedValueOnce(ok({ content: [{ type: 'text', text: 'sorry' }], stop_reason: 'end_turn' }))
+    const r = await chat(cloud, fetchImpl, call).handleSendMessage('fix it')
+    expect(call).not.toHaveBeenCalled()
+    expect(JSON.stringify(r.toolCalls[0]?.result)).toMatch(/"error"/)
+  })
+})
