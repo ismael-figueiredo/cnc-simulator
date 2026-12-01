@@ -11,9 +11,9 @@ import type { AgentCollisionPayload, AgentDiagnosticPayload, AgentProgramSnapsho
 /** The agent-callable slice of WorkspaceHandle (src/renderer/Workspace.tsx) that this router dispatches to. */
 export interface AgentCapableHandle {
   agentGetProgram: () => AgentProgramSnapshot
-  agentGetDiagnostics: () => AgentDiagnosticPayload[]
-  agentGetCollisions: () => AgentCollisionPayload
-  agentExplainDiagnostic: (input: { code: DiagnosticCode; line: number }) => AgentDiagnosticPayload | null
+  agentGetDiagnostics: () => Promise<AgentDiagnosticPayload[]>
+  agentGetCollisions: () => Promise<AgentCollisionPayload>
+  agentExplainDiagnostic: (input: { code: DiagnosticCode; line: number }) => Promise<AgentDiagnosticPayload | null>
   agentApplyEdit: (text: string) => void
   agentRerun: () => Promise<AgentRerunResult>
 }
@@ -44,8 +44,8 @@ export function createAgentRouter(deps: AgentRouterDeps): () => void {
   return deps.onRequest((req) => handle(deps, req))
 }
 
-// Most agent methods answer synchronously (so the test above sees `reply` called before the
-// listener returns); only rerun_simulation returns a promise, awaited before replying.
+// get_program and apply_edit answer synchronously (a throw becomes an error reply below); the
+// diagnostics/collisions reads and rerun_simulation return a promise, awaited before replying.
 function handle(deps: AgentRouterDeps, req: AgentRequest): void {
   const active = deps.getActiveHandle()
   if (!active) {

@@ -14,6 +14,7 @@ import {
   holderOf,
   keepStockOnTable,
   type SimulationInput,
+  type SimulationResult,
   stockFromPath,
   toolMount,
   workZero,
@@ -40,6 +41,7 @@ import { ProgramEditor, type EditorHandle } from './components/ProgramEditor'
 import {
   diagnosticPayloads,
   explainDiagnosticPayload,
+  isResultStale,
   type AgentCollisionPayload,
   type AgentDiagnosticPayload,
   type AgentProgramSnapshot,
@@ -118,13 +120,13 @@ export interface WorkspaceHandle {
   canClose: () => boolean
   /** The live-edited program text and which machine/control it runs on. */
   agentGetProgram: () => AgentProgramSnapshot
-  /** The current simulation's diagnostics, translated and with their alarm messages. */
-  agentGetDiagnostics: () => AgentDiagnosticPayload[]
+  /** The live program's diagnostics, translated and with their alarm messages (re-simulated first if the shown result is stale). */
+  agentGetDiagnostics: () => Promise<AgentDiagnosticPayload[]>
   /** The current simulation's holder/fixture collisions. */
-  agentGetCollisions: () => AgentCollisionPayload
+  agentGetCollisions: () => Promise<AgentCollisionPayload>
   /** The diagnostic matching this code/line, or null when none does. */
-  agentExplainDiagnostic: (input: { code: DiagnosticCode; line: number }) => AgentDiagnosticPayload | null
-  /** Replaces the whole program text in one undoable edit. */
+  agentExplainDiagnostic: (input: { code: DiagnosticCode; line: number }) => Promise<AgentDiagnosticPayload | null>
+  /** Replaces the whole program text in one undoable edit; throws outside EDIT (no editor is mounted). */
   agentApplyEdit: (text: string) => void
   /** Re-runs the simulator on the live program, the same way the Run action does. */
   agentRerun: () => Promise<AgentRerunResult>
@@ -175,6 +177,8 @@ export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, o
   // way round): agentRerun always gets an answer, the same way exerciseSims keeps its checks independent.
   const [agentSimulator] = useState(createSimulator)
   useEffect(() => agentSimulator.dispose, [agentSimulator])
+  /** The last result simulateWith loaded and the text it ran against: lets agent reads detect a stale result. */
+  const simulatedFrom = useRef<{ result: SimulationResult; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   // Operator panel: single block, M01, block delete and overrides, as on the machine
   const [panel, setPanel] = useState<PanelState>({ singleBlock: false, optionalStop: false, blockSkip: false, feed: 100, rapid: 100, spindle: 100 })
@@ -238,9 +242,24 @@ export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, o
     }
     setBusy(true)
     void simulator.run(input).then((result) => {
+      simulatedFrom.current = { result, text: input.text }
       setBusy(false)
       playback.load(result, overridesOf(pn))
     })
+  }
+  /** Simulates the live program on the agent's own worker (never the shared `simulator`, so neither cancels the other). */
+  async function agentSimulate(): Promise<{ diagnostics: Diagnostic[]; collisions: AgentCollisionPayload }> {
+    if (!machine || !control) throw new Error('No machine/control configured for the active document')
+    const r = await agentSimulator.run(simulationInput(currentProgram().text, machine, control, cfg.alarmCatalogs, setup, panel.blockSkip))
+    return { diagnostics: sortDiagnostics(r.diagnostics), collisions: collisionsOf(r.moves, setup, stockZero, lathe, machine) }
+  }
+  /** What the agent reads: the shown result if it still matches the live program, else a fresh run. */
+  async function agentCurrent(): Promise<{ diagnostics: Diagnostic[]; collisions: AgentCollisionPayload }> {
+    if (!isResultStale(simulatedFrom.current, result, currentProgram().text, busy)) return { diagnostics, collisions: allCollisions }
+    return agentSimulate()
+  }
+  function agentPayloads(d: readonly Diagnostic[]): AgentDiagnosticPayload[] {
+    return diagnosticPayloads(d, translate, control ? alarmsOf(control, cfg.alarmCatalogs) : null)
   }
   /** The program with the text being edited, if any. */
   function currentProgram(): Program {
@@ -383,18 +402,17 @@ export function Workspace({ init, cfg, active, layout, learn, onLearn, onHelp, o
     },
     canClose: canDiscard,
     agentGetProgram: () => ({ text: currentProgram().text, machineId: machine?.id ?? machineId, controlId: control?.id ?? controlId }),
-    agentGetDiagnostics: () => diagnosticPayloads(diagnostics, translate, control ? alarmsOf(control, cfg.alarmCatalogs) : null),
-    agentGetCollisions: () => allCollisions,
-    agentExplainDiagnostic: ({ code, line }) => explainDiagnosticPayload(diagnosticPayloads(diagnostics, translate, control ? alarmsOf(control, cfg.alarmCatalogs) : null), code, line),
-    agentApplyEdit: (text: string) => editor.current?.replaceAll(text),
+    agentGetDiagnostics: async () => agentPayloads((await agentCurrent()).diagnostics),
+    agentGetCollisions: async () => (await agentCurrent()).collisions,
+    agentExplainDiagnostic: async ({ code, line }) => explainDiagnosticPayload(agentPayloads((await agentCurrent()).diagnostics), code, line),
+    agentApplyEdit: (text: string) => {
+      // The editor is only mounted in EDIT: in MEM there is nothing to write into, so say so rather than report success
+      if (mode !== 'edit' || !editor.current) throw new Error('Cannot apply an edit: the active document is not in edit mode')
+      editor.current.replaceAll(text)
+    },
     agentRerun: async () => {
-      if (!machine || !control) return { diagnostics: [], collisions: { holder: [], fixture: [] } }
-      const input = simulationInput(currentProgram().text, machine, control, cfg.alarmCatalogs, setup, panel.blockSkip)
-      const result = await agentSimulator.run(input)
-      return {
-        diagnostics: diagnosticPayloads(result.diagnostics, translate, alarmsOf(control, cfg.alarmCatalogs)),
-        collisions: collisionsOf(result.moves, setup, stockZero, lathe, machine)
-      }
+      const fresh = await agentSimulate()
+      return { diagnostics: agentPayloads(fresh.diagnostics), collisions: fresh.collisions }
     }
   }))
   // The tab strip shows the name, the unsaved mark and whether this is a project

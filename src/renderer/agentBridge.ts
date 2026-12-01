@@ -36,6 +36,16 @@ export function diagnosticPayloads(
   })
 }
 
+/**
+ * Whether the shown simulation result no longer describes the current program, so an agent read
+ * (diagnostics/collisions) must simulate afresh instead of answering from it: there is no result,
+ * a run is still in flight (e.g. a setup change), the result was not recorded with the text it ran
+ * against, or the text changed since (e.g. apply_edit, before the 700ms debounced re-run).
+ */
+export function isResultStale(simulatedFrom: { result: unknown; text: string } | null, shown: unknown, currentText: string, busy: boolean): boolean {
+  return !shown || busy || !simulatedFrom || simulatedFrom.result !== shown || simulatedFrom.text !== currentText
+}
+
 /** The diagnostic the agent asked to explain, or null when none matches. */
 export function explainDiagnosticPayload(diagnostics: readonly AgentDiagnosticPayload[], code: DiagnosticCode, line: number): AgentDiagnosticPayload | null {
   return diagnostics.find((d) => d.code === code && d.line === line) ?? null

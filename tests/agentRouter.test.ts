@@ -27,4 +27,22 @@ describe('createAgentRouter', () => {
     listener({ id: '3', method: 'apply_edit', params: { text: 'G0 X1' } })
     expect(agentApplyEdit).toHaveBeenCalledWith('G0 X1')
   })
+
+  it('replies with an error when apply_edit throws (e.g. the document is in MEM, not EDIT)', () => {
+    const handle = { agentApplyEdit: () => { throw new Error('Cannot apply an edit: the active document is not in edit mode') } } as unknown as AgentCapableHandle
+    const reply = vi.fn()
+    let listener: (req: AgentRequest) => void = () => undefined
+    createAgentRouter({ getActiveHandle: () => handle, onRequest: (l) => { listener = l; return () => undefined }, reply })
+    listener({ id: '4', method: 'apply_edit', params: { text: 'G0 X1' } })
+    expect(reply).toHaveBeenCalledWith('4', undefined, 'Error: Cannot apply an edit: the active document is not in edit mode')
+  })
+
+  it('awaits an async read (get_diagnostics) before replying', async () => {
+    const handle = { agentGetDiagnostics: () => Promise.resolve([]) } as unknown as AgentCapableHandle
+    const reply = vi.fn()
+    let listener: (req: AgentRequest) => void = () => undefined
+    createAgentRouter({ getActiveHandle: () => handle, onRequest: (l) => { listener = l; return () => undefined }, reply })
+    listener({ id: '5', method: 'get_diagnostics' })
+    await vi.waitFor(() => expect(reply).toHaveBeenCalledWith('5', [], undefined))
+  })
 })
