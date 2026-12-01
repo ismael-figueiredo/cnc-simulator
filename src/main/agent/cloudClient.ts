@@ -40,6 +40,9 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const ANTHROPIC_VERSION = '2026-10-21'
 const DEFAULT_MODEL = 'claude-sonnet-5-5'
 const DEFAULT_MAX_TOKENS = 4096
+/** A server that accepts the connection but never answers must not hang the chat forever. 120s
+ *  covers a long tool-heavy reply; an abort surfaces as a TimeoutError caught below. */
+export const CLOUD_REQUEST_TIMEOUT_MS = 120_000
 
 /** Maps our provider-agnostic content block to an Anthropic request content block. */
 function toAnthropicBlock(block: AgentContentBlock): unknown {
@@ -89,7 +92,8 @@ export async function sendCloudMessage(
         'anthropic-version': ANTHROPIC_VERSION,
         'content-type': 'application/json'
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(CLOUD_REQUEST_TIMEOUT_MS)
     })
   } catch (error) {
     throw new AgentProviderError(`Anthropic request failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -100,6 +104,12 @@ export async function sendCloudMessage(
     throw new AgentProviderError(`Anthropic API error (${response.status}): ${detail}`)
   }
 
-  const json = (await response.json()) as { content: AgentContentBlock[]; stop_reason: 'end_turn' | 'tool_use' }
+  let json: { content: AgentContentBlock[]; stop_reason: 'end_turn' | 'tool_use' }
+  try {
+    json = (await response.json()) as typeof json
+  } catch (error) {
+    // Also where a timeout while reading the body lands
+    throw new AgentProviderError(`Anthropic returned malformed JSON: ${error instanceof Error ? error.message : String(error)}`)
+  }
   return { content: json.content, stopReason: json.stop_reason }
 }

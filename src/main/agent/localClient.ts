@@ -12,6 +12,7 @@
 // `tools` function-schema example, and the streamed/non-streamed response's `message` + `tool_calls`
 // shape) on 2026-11-30.
 
+import { randomUUID } from 'node:crypto'
 import type { AgentContentBlock, AgentMessage, AgentResponse, AgentToolSchema } from './cloudClient'
 import { AgentProviderError } from './cloudClient'
 
@@ -19,6 +20,10 @@ export interface LocalClientConfig {
   baseUrl: string
   model: string
 }
+
+/** Ollama loads a model on its first request (cold start), which can take a minute or more on a
+ *  CPU-only machine before any token comes back: 120s is generous for that, yet still not forever. */
+export const LOCAL_REQUEST_TIMEOUT_MS = 120_000
 
 const VISION_MODEL_PATTERN = /llava|vision|vl\b/i
 
@@ -87,8 +92,10 @@ function fromOllamaResponse(json: OllamaChatResponse): AgentResponse {
   const toolCalls = json.message.tool_calls ?? []
   const content: AgentContentBlock[] = []
   if (json.message.content) content.push({ type: 'text', text: json.message.content })
-  toolCalls.forEach((call, index) => {
-    content.push({ type: 'tool_use', id: `ollama-tool-${index}`, name: call.function.name, input: call.function.arguments })
+  // Ollama assigns no call id; a per-response index would repeat across the responses of one
+  // multi-step turn and make toOllamaMessages' id->tool_name lookup resolve the wrong tool
+  toolCalls.forEach((call) => {
+    content.push({ type: 'tool_use', id: `ollama-tool-${randomUUID()}`, name: call.function.name, input: call.function.arguments })
   })
   return { content, stopReason: toolCalls.length > 0 ? 'tool_use' : 'end_turn' }
 }
@@ -111,7 +118,8 @@ export async function sendLocalMessage(
     response = await fetchImpl(`${config.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(LOCAL_REQUEST_TIMEOUT_MS)
     })
   } catch (error) {
     throw new AgentProviderError(`Ollama request failed: ${error instanceof Error ? error.message : String(error)}`)

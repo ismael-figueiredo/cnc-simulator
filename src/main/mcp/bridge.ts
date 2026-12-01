@@ -20,13 +20,21 @@ interface WindowLike {
  * `onReply` is called once, here, with the handler the caller must invoke (e.g. from its own
  * `ipcMain.handle(CHANNELS.agentReply, ...)`) whenever the renderer answers a request by id.
  */
-export function createAgentBridge(getWindow: () => WindowLike | null, onReply: (handler: (id: string, result: unknown, error?: string) => void) => void): AgentBridge {
-  const pending = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>()
+/** Same-process IPC round trip (plus at most one simulation run), not a network call: 30s is generous. */
+export const AGENT_REQUEST_TIMEOUT_MS = 30_000
+
+export function createAgentBridge(
+  getWindow: () => WindowLike | null,
+  onReply: (handler: (id: string, result: unknown, error?: string) => void) => void,
+  timeoutMs = AGENT_REQUEST_TIMEOUT_MS
+): AgentBridge {
+  const pending = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>()
 
   onReply((id, result, error) => {
     const entry = pending.get(id)
-    if (!entry) return // late or unknown reply (e.g. the window closed mid-call): nothing to resolve
+    if (!entry) return // late or unknown reply (e.g. after a timeout): nothing to resolve
     pending.delete(id)
+    clearTimeout(entry.timer)
     if (error !== undefined) entry.reject(new Error(error))
     else entry.resolve(result)
   })
@@ -37,7 +45,12 @@ export function createAgentBridge(getWindow: () => WindowLike | null, onReply: (
       if (!win) return Promise.reject(new Error('no active window'))
       const id = randomUUID()
       return new Promise<T>((resolve, reject) => {
-        pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
+        // The renderer may never answer (window closed mid-call, a superseded simulation run): give up after timeoutMs
+        const timer = setTimeout(() => {
+          pending.delete(id)
+          reject(new Error('agent request timed out'))
+        }, timeoutMs)
+        pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
         win.webContents.send(CHANNELS.agentRequest, { id, method, params })
       })
     }

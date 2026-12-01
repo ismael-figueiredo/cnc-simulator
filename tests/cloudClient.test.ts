@@ -23,4 +23,17 @@ describe('sendCloudMessage', () => {
     const fetchImpl = vi.fn(() => Promise.reject(new Error('ENOTFOUND'))) as unknown as typeof fetch
     await expect(sendCloudMessage({ apiKey: 'k' }, [], [], fetchImpl)).rejects.toThrow(AgentProviderError)
   })
+
+  it('throws AgentProviderError when a 200 response has an unparseable body', async () => {
+    const fetchImpl = mockFetch({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected token <')) })
+    await expect(sendCloudMessage({ apiKey: 'k' }, [], [], fetchImpl)).rejects.toThrow(AgentProviderError)
+  })
+
+  it('sends a timeout signal and turns its abort into AgentProviderError', async () => {
+    const fetchImpl = vi.fn((_url: string, init: RequestInit) => {
+      expect(init.signal).toBeInstanceOf(AbortSignal)
+      return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+    }) as unknown as typeof fetch
+    await expect(sendCloudMessage({ apiKey: 'k' }, [], [], fetchImpl)).rejects.toThrow(AgentProviderError)
+  })
 })
