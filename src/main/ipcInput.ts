@@ -13,7 +13,7 @@ const SaveProjectInput = z.object({
 
 const SaveAgentSettingsInput = z.object({
   provider: z.enum(['cloud', 'local']),
-  apiKey: z.string().optional(),
+  apiKey: z.string().min(1).optional(), // omitted keeps the stored key; an empty string is never a key
   local: z.object({ baseUrl: z.string(), model: z.string() })
 })
 

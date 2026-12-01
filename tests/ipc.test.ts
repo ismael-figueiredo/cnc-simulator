@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseOpenedFile, parseSaveProjectRequest } from '../src/main/ipcInput'
+import { parseOpenedFile, parseSaveAgentSettingsRequest, parseSaveProjectRequest } from '../src/main/ipcInput'
 import { createTrustedPaths } from '../src/main/trustedPaths'
 
 describe('trusted paths', () => {
@@ -40,5 +40,16 @@ describe('IPC input', () => {
     expect(parseOpenedFile({ name: 'O1.nc', path: 42, text: '' })).toBeNull()
     expect(parseSaveProjectRequest({ project: 'x', projectPath: '', programPath: '' })).toBeNull()
     expect(parseSaveProjectRequest({ project: { machine: 'romi-gl300' }, projectPath: '', programPath: '/a/O1.nc' })).not.toBeNull()
+  })
+})
+
+describe('parseSaveAgentSettingsRequest', () => {
+  const base = { provider: 'cloud', local: { baseUrl: 'http://localhost:11434', model: '' } }
+  it('accepts a request without a key (keeps the stored one) or with a non-empty key', () => {
+    expect(parseSaveAgentSettingsRequest(base)).not.toBeNull()
+    expect(parseSaveAgentSettingsRequest({ ...base, apiKey: 'sk-x' })).not.toBeNull()
+  })
+  it('rejects an empty key', () => {
+    expect(parseSaveAgentSettingsRequest({ ...base, apiKey: '' })).toBeNull()
   })
 })
