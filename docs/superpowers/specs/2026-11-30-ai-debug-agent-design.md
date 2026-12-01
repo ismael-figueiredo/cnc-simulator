@@ -198,6 +198,9 @@ collisions, who wants AI help understanding and fixing it inline, in the app.
 **Pre-build verification (do before writing code, not after):**
 - Confirm `@modelcontextprotocol/sdk`'s license is GPL-3.0-compatible
   (expected MIT — verify in its own repo).
+  **Result:** `@modelcontextprotocol/sdk` confirmed MIT-licensed (verified in
+  its own `package.json`/`LICENSE`, and independently re-confirmed during the
+  final whole-branch review), GPL-3.0-compatible.
 - Confirm whichever HTTP client makes the Anthropic/Ollama calls is
   license-clean; prefer native `fetch` (already available in modern
   Node/Electron) over a new dependency if it covers the need.
