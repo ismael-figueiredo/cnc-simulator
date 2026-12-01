@@ -25,7 +25,7 @@ const isMac = process.platform === 'darwin'
 let language: Language = DEFAULT_LANGUAGE
 /** The window reports unsaved program changes, so closing it can ask first. */
 let dirty = false
-/** Whether the MCP server (Help > Connect AI Agent) is currently running. */
+/** Whether the MCP server (Help > Start Agent Server) is currently running. */
 let agentConnected = false
 const trusted = createTrustedPaths(hasRecent)
 
@@ -89,6 +89,10 @@ async function setAgentConnected(win: BrowserWindow | undefined, connected: bool
     if (connected) await startAgentServer({ call: agentBridge.call })
     else await stopAgentServer()
     agentConnected = connected
+  } catch (error) {
+    // Logged here; rethrown so the caller (menu click, or the renderer via IPC) shows it to the user
+    console.error(`agent server ${connected ? 'start' : 'stop'} failed:`, error)
+    throw error
   } finally {
     agentPending = false
   }
@@ -195,9 +199,17 @@ function buildMenu(): void {
         { label: t('menu.shortcuts'), click: (_item, win) => sendCommand(win, 'shortcuts') },
         { type: 'separator' },
         { label: t('menu.agentChat'), click: (_item, win) => sendCommand(win, 'agentChat') },
+        // Starts an MCP server on this app's own stdin/stdout: an external MCP client must be set up to
+        // launch this app itself as its child process over stdio. Attaching a client to an app that is
+        // already running does not work with this transport, so the label never says "connected".
         {
           label: agentConnected ? t('menu.agentConnected') : t('menu.connectAgent'),
-          click: (_item, win) => void setAgentConnected(win instanceof BrowserWindow ? win : undefined, !agentConnected)
+          click: (item, win) => {
+            // setAgentConnected already logs the failure; tell the user too, titled with the item clicked
+            setAgentConnected(win instanceof BrowserWindow ? win : undefined, !agentConnected).catch((error: unknown) => {
+              dialog.showErrorBox(item.label, error instanceof Error ? error.message : String(error))
+            })
+          }
         },
         { type: 'separator' },
         {
